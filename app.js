@@ -4,7 +4,7 @@ function norm(s){return String(s||'').trim().replace(/\\s+/g,'');}
 function last(w){return w.charAt(w.length-1);}
 function el(tag,cls,txt){var n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
 function wordsFromRoute(){return $('routeInput').value.trim().split(/[\\s,，、>→-]+/).map(norm).filter(Boolean);}
-function parseUsed(){return $('used').value.split(/[\\s,，、]+/).map(norm).filter(Boolean);}
+function parseUsed(){return wordsFromRoute();}
 function routeStatus(){
  var ws=wordsFromRoute(),bad=[],seen=Object.create(null),html=$('routePreview');html.innerHTML='';
  if(!ws.length){$('routeNext').textContent='—';$('routeTurn').textContent='진행 기록을 입력하세요';$('routeCheck').textContent='단어를 띄어쓰기로 구분해 입력하면 자동으로 루트가 만들어집니다.';return;}
@@ -26,7 +26,7 @@ function analyzeRoute(){
  var bad=[];for(var i=1;i<ws.length;i++)if(last(ws[i-1])!==ws[i].charAt(0))bad.push(ws[i-1]+' 다음에 '+ws[i]+'는 연결되지 않음');
  if(bad.length){$('routeCheck').textContent=bad.join(' · ');$('routeCheck').className='notice warning';return;}
  var next=last(ws[ws.length-1]),used=Object.create(null);ws.forEach(function(w){used[w]=1;});
- var a=engine.analyze(next,ws);$('syllable').value=next;$('used').value=ws.join('\n');
+ var a=engine.analyze(next,ws);
  $('notice').textContent='진행 기록 '+ws.length+'수 · 다음 음절 '+next+' · 이미 사용한 단어 '+ws.length+'개 제외';
  showRows(a);
  var r=engine.solve(next,ws,{maxNodes:30000,maxDepth:80});
