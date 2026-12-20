@@ -43,7 +43,7 @@ function finishDuel(winner,msg){
 }
 function startDuel(){
  if(!engine){$('duelStatus').textContent='사전 로딩을 기다려 주세요.';return;}
- var s=norm($('duelStart').value);if(s.length!==1){$('duelStatus').textContent='시작 음절 한 글자를 입력하세요.';return;}
+ var s=norm($('duelStart').value);if(!/^[가-힣]$/.test(s)){$('duelStatus').textContent='초성·중성 자모(ㄱ, ㅏ 등)가 아니라 운처럼 완성된 한글 음절 한 글자를 입력하세요.';return;}
  duel.active=true;duel.need=s;duel.used=[];duel.history=[];duel.turn=$('duelFirst').value;
  $('duelReason').textContent='대전 시작. 봇은 사용 가능한 단어와 다음 응수 수, 전략 메타데이터를 비교합니다.';
  $('duelStatus').textContent='대전 진행 중 · '+(duel.turn==='me'?'당신':'봇')+' 선공';renderDuel();
