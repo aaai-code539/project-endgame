@@ -148,15 +148,14 @@ function botMove(){
  function movesAt(s,u){
   var all=engine.candidates(s,u,0),out=[],mark=Object.create(null),j;
   function put(x){if(x&&!u[x]&&!mark[x]&&engine.wordSet[x]&&engine.canStart(s,x)){mark[x]=1;out.push(x);}}
-  // 작은 음절은 전수 조사한다. 특히 꾼/둑처럼 후보 수가 적은 곳에서 핵심 루트를 누락하지 않는다.
-  if(all.length<=64)return all;
-  var tactical=[];
+  // 핵심 전략 루트를 사전순 후보보다 먼저 탐색한다. 작은 음절은 그 뒤 나머지까지 전수 조사한다.
   (engine.mustAttack[s]||[]).forEach(function(x){put(x);});
   (engine.mainRoutes[s]||[]).forEach(function(x){put(x);});
   (engine.rareRoutes[s]||[]).forEach(function(x){put(x);});
   var groups=[engine.attack[s],engine.defense[s]];
   for(var g=0;g<groups.length;g++){var ds=groups[g]&&groups[g].depths||{};Object.keys(ds).sort(function(x,y){return +x-+y;}).forEach(function(d){(ds[d]||[]).forEach(put);});}
-  for(j=0;j<all.length&&out.length<40;j+=Math.max(1,Math.ceil(all.length/24)))put(all[j]);
+  if(all.length<=64){for(j=0;j<all.length;j++)put(all[j]);return out;}
+  for(j=0;j<all.length&&out.length<48;j+=Math.max(1,Math.ceil(all.length/32)))put(all[j]);
   return out.slice(0,48);
  }
  function search(s,u,depth,budget,memo){
@@ -191,7 +190,7 @@ function botMove(){
  function evaluate(){
   var stop=Math.min(pos+4,pool.length);
   for(;pos<stop;pos++){
-   w=pool[pos];var after=copyUsed(used,w),next=last(w),budget={n:0,max:260},memo=Object.create(null);
+   w=pool[pos];var after=copyUsed(used,w),next=last(w),budget={n:0,max:520},memo=Object.create(null);
    // root은 BOT의 수이므로, 다음 차례(상대)의 강제 승패를 반전한다.
    var opponent=search(next,after,0,budget,memo),rootValue=-opponent.v;
    var th=replyThreat(next,after),count=engine.countCandidates(next,after,3000);
