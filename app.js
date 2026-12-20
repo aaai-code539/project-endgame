@@ -134,11 +134,13 @@ function botMove(){
   }
   if(pos<pool.length){setTimeout(evaluateBatch,0);return;}
   rows.sort(function(a,b){
-   // 상대 차례에 도착하는 음절의 승패 분류가 모든 단순 응수 개수보다 우선한다.
-   var al=a.lossDepth!==null?0:a.winDepth!==null?2:1,bl=b.lossDepth!==null?0:b.winDepth!==null?2:1;
-   if(al!==bl)return al-bl;
-   if(a.lossDepth!==null&&b.lossDepth!==null&&a.lossDepth!==b.lossDepth)return a.lossDepth-b.lossDepth;
-   if(a.winDepth!==null&&b.winDepth!==null&&a.winDepth!==b.winDepth)return b.winDepth-a.winDepth;
+   // 상대에게 넘기는 음절의 결과만 보지 않고, 상대의 주요 응수 뒤 봇이 받는 음절까지 얕게 확인한다.
+   function risk(x){
+    if(x.lossDepth!==null)return 0;
+    if(x.winDepth!==null)return 3+Math.max(0,16-x.winDepth)/16;
+    return 1;
+   }
+   var ar=risk(a),br=risk(b);if(ar!==br)return ar-br;
    if(a.threat.fatal!==b.threat.fatal)return a.threat.fatal-b.threat.fatal;
    if(a.threat.must!==b.threat.must)return a.threat.must-b.threat.must;
    if(a.threat.minAttack!==b.threat.minAttack)return b.threat.minAttack-a.threat.minAttack;
@@ -146,13 +148,12 @@ function botMove(){
    if(a.threat.main!==b.threat.main)return a.threat.main-b.threat.main;
    if(a.threat.rare!==b.threat.rare)return a.threat.rare-b.threat.rare;
    if(a.replyCount!==b.replyCount)return a.replyCount-b.replyCount;
-   if(!!a.meta.mandatory!==!!b.meta.mandatory)return a.meta.mandatory?-1:1;
+   // 분류되지 않은 음절은 안전하다고 간주하지 않는다. 주요 루트라는 이유만으로 우선하지 않는다.
+   var am=a.meta.mandatory?1:0,bm=b.meta.mandatory?1:0;if(am!==bm)return bm-am;
    var ad=a.meta.attackDepth==null?999:+a.meta.attackDepth,bd=b.meta.attackDepth==null?999:+b.meta.attackDepth;
    if(ad!==bd)return ad-bd;
-   var ax=a.meta.defenseDepth==null?-1:+a.meta.defenseDepth,bx=b.meta.defenseDepth==null?-1:+b.meta.defenseDepth;
-   if(ax!==bx)return bx-ax;
    return a.word.localeCompare(b.word,'ko');
-  });
+  });;
   var best=rows[0];if(!best){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다.');return;}
   duel.used.push(best.word);duel.history.push({actor:'bot',word:best.word});duel.need=last(best.word);duel.turn='me';
   var t=best.threat,category=best.lossDepth!==null?'상대 패배 음절(깊이 '+best.lossDepth+')':best.winDepth!==null?'상대 승리 음절(깊이 '+best.winDepth+')':'미분류 음절';
