@@ -95,8 +95,8 @@ function botMove(){
  for(i=0;i<sampled.length;i++){
   var item=sampled[i];w=item.word;replyCount=item.replyCount;meta=item.meta;score=0;
   // Look one full opponent turn ahead: reject moves that allow an immediate one-shot reply.
-  var afterBot=Object.create(null),fatalReplies=[],oppMoves=engine.candidates(item.next,used),oi,afterOpp;
-  Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;
+  var afterBot=Object.create(null),fatalReplies=[],oppMoves=null,oi,afterOpp;
+  Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;oppMoves=engine.candidates(item.next,afterBot);
   for(oi=0;oi<oppMoves.length;oi++){
    afterOpp=Object.create(null);Object.keys(afterBot).forEach(function(k){afterOpp[k]=1;});afterOpp[oppMoves[oi]]=1;
    if(engine.candidates(last(oppMoves[oi]),afterOpp).length===0)fatalReplies.push(oppMoves[oi]);
