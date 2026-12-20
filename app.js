@@ -80,7 +80,7 @@ function botMove(){
  var chosen=best.row.word;duel.used.push(chosen);duel.history.push({actor:'bot',word:chosen});duel.need=last(chosen);duel.turn='me';
  $('duelStatus').textContent='봇의 수: '+chosen+' · 다음 음절은 '+duel.need+' · 당신 차례';
  $('duelReason').textContent='판단: 상위 후보 '+shortlist.length+'개를 비교했습니다. '+(best.solve.outcome==='LOSS'?'선택한 수 뒤 상대의 필승 경로가 탐색상 발견되지 않았습니다.':best.solve.outcome==='WIN'?'선택한 수 뒤 상대에게 유리한 완전 탐색 결과가 있습니다.':'완전한 승패 판정은 나지 않아 응수 수와 전략 점수로 선택했습니다.')+' 후보 기록: '+notes.slice(0,5).join(' · ');
- renderDuel();$('duelWord').focus();
+ renderDuel();if(!engine.candidates(duel.need,(function(){var u=Object.create(null);duel.used.forEach(function(x){u[x]=1;});return u;})()).length){finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 승리입니다.');$('duelReason').textContent='현재 음절 '+duel.need+'에서 사용 가능한 미사용 단어가 없어 대전이 종료되었습니다.';return;}$('duelWord').focus();
 }
 function resetDuel(){duel.active=false;duel.need='';duel.used=[];duel.history=[];duel.turn='me';$('duelStatus').textContent='대전이 초기화되었습니다.';$('duelReason').textContent='봇의 판단 근거가 여기에 표시됩니다.';$('duelLog').innerHTML='';renderDuel();}
 function download(name,text,type){var blob=new Blob([text],{type:type||'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);}
