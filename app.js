@@ -94,7 +94,16 @@ function botMove(){
  for(i=0;i<all.length&&sampled.length<Math.max(limit,priority.length);i+=step){var found=false;for(j=0;j<sampled.length;j++)if(sampled[j].word===all[i].word){found=true;break;}if(!found)sampled.push(all[i]);}
  for(i=0;i<sampled.length;i++){
   var item=sampled[i];w=item.word;replyCount=item.replyCount;meta=item.meta;score=0;
+  // Look one full opponent turn ahead: reject moves that allow an immediate one-shot reply.
+  var afterBot=Object.create(null),fatalReplies=[],oppMoves=engine.candidates(item.next,used),oi,afterOpp;
+  Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;
+  for(oi=0;oi<oppMoves.length;oi++){
+   afterOpp=Object.create(null);Object.keys(afterBot).forEach(function(k){afterOpp[k]=1;});afterOpp[oppMoves[oi]]=1;
+   if(engine.candidates(last(oppMoves[oi]),afterOpp).length===0)fatalReplies.push(oppMoves[oi]);
+  }
+  item.fatalReplies=fatalReplies;
   if(replyCount===0)score+=1000000000000;
+  else if(fatalReplies.length)score-=1000000000000+fatalReplies.length*1000000;
   score-=replyCount*20;
   if(meta.mandatory)score+=10000000000;
   if(meta.attackDepth!=null)score+=Math.max(0,1000000000-(+meta.attackDepth)*1000000);
@@ -103,13 +112,13 @@ function botMove(){
   if(meta.defenseDepth!=null)score-=Math.max(0,1000-(+meta.defenseDepth)*50);
   if((engine.turnSet[w]||[]).length)score+=100;
   score+=(sampled.length-i)/10000;
-  if(notes.length<8)notes.push(w+': 예상 응수 '+replyCount+'개'+(meta.mandatory?' / 필수 공격':'')+(meta.attackDepth!=null?' / 공격 깊이 '+meta.attackDepth:''));
+  if(notes.length<8)notes.push(w+': 예상 응수 '+replyCount+'개'+(fatalReplies.length?' / 즉시 패배 유도 응수 '+fatalReplies.length+'개':' / 즉시 패배 유도 응수 없음')+(meta.mandatory?' / 필수 공격':'')+(meta.attackDepth!=null?' / 공격 깊이 '+meta.attackDepth:''));
   if(score>bestScore){bestScore=score;best=item;}
  }
  if(!best){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');return;}
  w=best.word;duel.used.push(w);duel.history.push({actor:'bot',word:w});duel.need=last(w);duel.turn='me';
  $('duelStatus').textContent='봇: '+w+' · 다음 단어는 '+duel.need+'으로 시작해야 합니다.';
- $('duelReason').textContent=best.replyCount===0?'한방 승리 수 선택: '+w+' 뒤에 이어갈 수 있는 미사용 단어가 없습니다.':(best.meta.mandatory||best.meta.attackDepth!=null?'공격·유도 수 선택: '+w+' · 예상 응수 '+best.replyCount+'개. 공격 데이터와 주요·희귀 루트 메타데이터를 우선 적용하고 상대의 응수 폭을 비교했습니다.':'전략 데이터가 있는 후보를 우선 비교한 뒤 응수 폭을 평가했습니다: '+w+' · 예상 응수 '+best.replyCount+'개.')+' 후보 '+all.length+'개 전체를 확인했고, 공격 후보와 한방 수를 우선 포함했습니다. 비교 예시: '+notes.join(' · ');
+ $('duelReason').textContent=best.replyCount===0?'한방 승리 수 선택: '+w+' 뒤에 이어갈 수 있는 미사용 단어가 없습니다.':(best.fatalReplies&&best.fatalReplies.length?'상대의 즉시 한방 응수를 피할 수 없어 그중 위험이 가장 낮은 후보를 선택했습니다.':'상대의 다음 차례까지 검사해 즉시 한방 응수가 없는 수를 우선 선택했습니다.')+' 선택: '+w+' · 예상 응수 '+best.replyCount+'개 · 치명적 응수 '+(best.fatalReplies?best.fatalReplies.length:0)+'개. 후보 '+all.length+'개를 확인했습니다. 비교 예시: '+notes.join(' · ');
  renderDuel();
  if(best.replyCount===0){finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 한방 승리입니다.');$('duelReason').textContent='한방 승리: '+w+' 다음 음절 '+duel.need+'으로 시작하는 미사용 단어가 0개입니다.';return;}
  $('duelWord').focus();
