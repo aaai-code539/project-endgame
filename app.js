@@ -82,7 +82,7 @@ function analyzeRoute(){
   var stop=Math.min(pos+3,rootMoves.length);
   for(;pos<stop;pos++){
    var w=rootMoves[pos],after=copyUsed(used,w),budget={n:0,max:420},memo=Object.create(null);
-   var result=solvePosition(last(w),w,after,1,budget,memo);totalNodes+=budget.n;
+   var childResult=solvePosition(last(w),w,after,1,budget,memo),result={v:-childResult.v,line:childResult.line,proof:childResult.proof,complete:childResult.complete};totalNodes+=budget.n;
    var m=engine.tactical[next+'|'+w]||{},replies=engine.candidates(last(w),after,8);
    rows.push({word:w,nextSyllable:last(w),replyCount:engine.countCandidates(last(w),after,3000),replies:replies,attackDepth:m.attackDepth==null?null:m.attackDepth,defenseDepth:m.defenseDepth==null?null:m.defenseDepth,mandatory:!!m.mandatory,mainRoute:!!m.mainRoute,rareRoute:!!m.rareRoute,turn:engine.turnSet[w]||[],outcome:result.v===1?'승리 경로':result.v===-1?'패배 경로':'미확정',line:result.line,proof:result.proof,nodes:budget.n,exact:result.complete});
   }
