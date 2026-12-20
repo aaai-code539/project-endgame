@@ -63,7 +63,7 @@ function analyzeRoute(){
   if(engine.countCandidates(s,u,1)===0)return {v:-1,line:[],proof:'합법 응수 없음',complete:true};
   if(depth>=8||budget.n>=budget.max)return {v:0,line:[],proof:'탐색 한도',complete:false};
   budget.n++;
-  var moves=strategicMoves(s,prev,u,18);
+  var moves=strategicMoves(s,prev,u,40);
   if(!moves.length)return {v:0,line:[],proof:'전략 후보 없음',complete:false};
   var best=null,unknown=false,allWin=true;
   for(var mi=0;mi<moves.length;mi++){
