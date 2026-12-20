@@ -1,5 +1,5 @@
 (function(){'use strict';
-var engine=null,data={},$=function(x){return document.getElementById(x);};
+var engine=null,data={},duel={active:false,need:'',used:[],turn:'me',history:[],player:0,bot:0},$=function(x){return document.getElementById(x);};
 function norm(s){return String(s||'').trim().replace(/\\s+/g,'');}
 function last(w){return w.charAt(w.length-1);}
 function el(tag,cls,txt){var n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
@@ -32,13 +32,62 @@ function analyzeRoute(){
  var r=engine.solve(next,ws,{maxNodes:30000,maxDepth:80});
  $('routeResult').textContent='현재 차례 기준: '+(r.outcome==='WIN'?'필승 수 존재':r.outcome==='LOSS'?'필승 수 없음':'미확정')+' · '+r.nodes.toLocaleString()+'개 상태 · '+r.elapsedMs+'ms'+(r.exact?' · 완전 탐색':' · 탐색 한도 내 결과');
 }
-function show(){var s=$('syllable').value.trim();if(!s||s.length!==1){$('notice').textContent='시작 음절 한 글자를 입력하세요.';return;}var a=engine.analyze(s,parseUsed());$('notice').textContent='현재 음절 '+s+' · 이미 사용한 단어 '+a.usedCount+'개 · 사전 기준 후보 '+a.candidateCount+'개';showRows(a);}
-function solve(){var s=$('syllable').value.trim();if(!s||s.length!==1){$('notice').textContent='시작 음절 한 글자를 입력하세요.';return;}var r=engine.solve(s,parseUsed(),{maxNodes:30000,maxDepth:80});$('notice').textContent='탐색 결과: '+(r.outcome==='WIN'?'현재 플레이어 필승 수 존재':r.outcome==='LOSS'?'현재 플레이어 필승 수 없음':'미확정')+' · '+r.nodes.toLocaleString()+'개 상태 · '+r.elapsedMs+'ms'+(r.reason?' · '+r.reason:'')+(r.exact?' · 완전 탐색':' · 탐색 한도 내 결과');}
+function renderDuel(){
+ $('duelPlayer').textContent=duel.player;$('duelBot').textContent=duel.bot;$('duelNeed').textContent=duel.need||'—';
+ $('duelLog').innerHTML='';duel.history.forEach(function(x){var row=el('div','duel-line '+(x.actor==='bot'?'bot-line':'me-line'));row.appendChild(el('b','',x.actor==='bot'?'BOT':'YOU'));row.appendChild(el('span','',x.word));$('duelLog').appendChild(row);});
+ $('duelWord').disabled=!duel.active||duel.turn!=='me';$('duelSubmit').disabled=!duel.active||duel.turn!=='me';
+}
+function finishDuel(winner,msg){
+ duel.active=false;if(winner==='me')duel.player++;else if(winner==='bot')duel.bot++;
+ $('duelStatus').textContent=msg;renderDuel();
+}
+function startDuel(){
+ if(!engine){$('duelStatus').textContent='사전 로딩을 기다려 주세요.';return;}
+ var s=norm($('duelStart').value);if(s.length!==1){$('duelStatus').textContent='시작 음절 한 글자를 입력하세요.';return;}
+ duel.active=true;duel.need=s;duel.used=[];duel.history=[];duel.turn=$('duelFirst').value;
+ $('duelReason').textContent='대전 시작. 봇은 사용 가능한 단어와 다음 응수 수, 전략 메타데이터를 비교합니다.';
+ $('duelStatus').textContent='대전 진행 중 · '+(duel.turn==='me'?'당신':'봇')+' 선공';renderDuel();
+ if(duel.turn==='bot')botMove();
+}
+function submitDuelWord(){
+ if(!duel.active||duel.turn!=='me')return;
+ var w=norm($('duelWord').value);
+ if(!w){$('duelStatus').textContent='단어를 입력하세요.';return;}
+ if(w.charAt(0)!==duel.need){$('duelStatus').textContent='첫 음절이 '+duel.need+'이어야 합니다.';return;}
+ if(!engine.wordSet[w]){$('duelStatus').textContent='제공된 사전에 없는 단어입니다.';return;}
+ if(duel.used.indexOf(w)>=0){$('duelStatus').textContent='이미 사용한 단어입니다.';return;}
+ duel.used.push(w);duel.history.push({actor:'me',word:w});$('duelWord').value='';duel.need=last(w);duel.turn='bot';$('duelStatus').textContent='봇이 다음 수를 계산 중입니다.';renderDuel();botMove();
+}
+function botMove(){
+ if(!duel.active)return;
+ var a=engine.analyze(duel.need,duel.used),rows=a.rows;
+ if(!rows.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');$('duelReason').textContent='현재 음절 '+duel.need+'에서 사용 가능한 사전 단어가 없습니다.';return;}
+ var shortlist=rows.slice(0,Math.min(14,rows.length)),best=null,bestScore=-1e9,notes=[];
+ for(var i=0;i<shortlist.length;i++){
+  var r=shortlist[i],nextUsed=duel.used.concat([r.word]),sol=engine.solve(r.nextSyllable,nextUsed,{maxNodes:1200,maxDepth:40});
+  var score=0;
+  if(sol.outcome==='LOSS'&&sol.exact)score+=100000;
+  else if(sol.outcome==='LOSS')score+=500;
+  else if(sol.outcome==='WIN'&&sol.exact)score-=100000;
+  score-=r.replyCount*4;
+  if(r.mandatory)score+=35;if(r.attackDepth!==null)score+=Math.max(0,20-r.attackDepth);
+  if(r.mainRoute)score+=12;if(r.rareRoute)score+=6;
+  if(r.replyCount===0)score+=200;
+  notes.push(r.word+': 응수 '+r.replyCount+'개 / '+sol.outcome+(sol.exact?'(확정)':'(제한 탐색)'));
+  if(score>bestScore){bestScore=score;best={row:r,solve:sol};}
+ }
+ if(!best){best={row:rows[0],solve:{outcome:'UNKNOWN',exact:false}};}
+ var chosen=best.row.word;duel.used.push(chosen);duel.history.push({actor:'bot',word:chosen});duel.need=last(chosen);duel.turn='me';
+ $('duelStatus').textContent='봇의 수: '+chosen+' · 다음 음절은 '+duel.need+' · 당신 차례';
+ $('duelReason').textContent='판단: 상위 후보 '+shortlist.length+'개를 비교했습니다. '+(best.solve.outcome==='LOSS'?'선택한 수 뒤 상대의 필승 경로가 탐색상 발견되지 않았습니다.':best.solve.outcome==='WIN'?'선택한 수 뒤 상대에게 유리한 완전 탐색 결과가 있습니다.':'완전한 승패 판정은 나지 않아 응수 수와 전략 점수로 선택했습니다.')+' 후보 기록: '+notes.slice(0,5).join(' · ');
+ renderDuel();$('duelWord').focus();
+}
+function resetDuel(){duel.active=false;duel.need='';duel.used=[];duel.history=[];duel.turn='me';$('duelStatus').textContent='대전이 초기화되었습니다.';$('duelReason').textContent='봇의 판단 근거가 여기에 표시됩니다.';$('duelLog').innerHTML='';renderDuel();}
 function download(name,text,type){var blob=new Blob([text],{type:type||'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);}
 $('routeInput').addEventListener('input',routeStatus);$('routeAnalyze').onclick=analyzeRoute;
 $('routeUndo').onclick=function(){var ws=wordsFromRoute();ws.pop();$('routeInput').value=ws.join(' ');routeStatus();};
 $('routeClear').onclick=function(){$('routeInput').value='';$('routeResult').textContent='분석 대기 중';routeStatus();};
 Promise.all(['words.txt','attack.json','defense.json','must-attack.json','main-routes.json','rare-routes.json','turns.json','syllables.json','manifest.json'].map(function(f){return fetch('data/'+f).then(function(r){if(!r.ok)throw Error(f);return f.endsWith('.txt')?r.text():r.json();});})).then(function(v){data.words=v[0].split(/\r?\n/).filter(Boolean);data.attack=v[1];data.defense=v[2];data.mustAttack=v[3];data.mainRoutes=v[4];data.rareRoutes=v[5];data.turns=v[6];data.syllables=v[7];data.manifest=v[8];engine=new EndgameEngine(data);$('loadState').textContent='데이터 준비 완료';$('datasetInfo').textContent=data.words.length.toLocaleString()+'개 고유 단어 · 8종 원본 데이터 통합';$('stats').innerHTML='';[['전체 단어',data.words.length],['공격 음절',Object.keys(data.attack).length],['방어 음절',Object.keys(data.defense).length],['필수 공격',Object.keys(data.mustAttack).length],['주요 루트',Object.keys(data.mainRoutes).length],['희귀 루트',Object.keys(data.rareRoutes).length],['돌림 패턴',data.turns.length],['승리 음절',Object.keys(data.syllables['승리'].depths).length],['패배 음절',Object.keys(data.syllables['패배'].depths).length],['순환 음절',Object.keys(data.syllables['순환'].depths).length],['루트 음절',Object.keys(data.syllables['루트'].categories).length]].forEach(function(x){var d=el('div','stat');d.appendChild(el('small','',x[0]));d.appendChild(el('b','',Number(x[1]).toLocaleString()));$('stats').appendChild(d);});routeStatus();}).catch(function(e){$('loadState').textContent='데이터 로딩 실패';$('notice').textContent='데이터 파일 로딩 실패: '+e.message+' · GitHub Pages에서 실행하세요.';});
-$('analyze').onclick=show;$('solve').onclick=solve;$('clear').onclick=function(){$('syllable').value='';$('used').value='';$('rows').innerHTML='';$('summary').textContent='대기 중';$('notice').textContent='음절을 입력하고 분석을 실행하세요.';};
-$('exportUsed').onclick=function(){download('used-words.txt',parseUsed().join('\n'),'text/plain');};$('exportData').onclick=function(){download('endgame-dataset-manifest.json',JSON.stringify(data.manifest,null,2));};
+$('duelStartBtn').onclick=startDuel;$('duelReset').onclick=resetDuel;$('duelSubmit').onclick=submitDuelWord;$('duelWord').addEventListener('keydown',function(e){if(e.key==='Enter')submitDuelWord();});
+$('exportUsed').onclick=function(){download('used-words.txt',wordsFromRoute().join('\n'),'text/plain');};$('exportData').onclick=function(){download('endgame-dataset-manifest.json',JSON.stringify(data.manifest,null,2));};
 })();
