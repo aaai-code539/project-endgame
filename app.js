@@ -63,8 +63,8 @@ function botMove(){
  if(!duel.active)return;
  var rows=[],shortlist=[],notes=[],best=null,bestScore=-1e9;
  if(!duel.need){
-  var words=engine.words,step=Math.max(1,Math.floor(words.length/500));
-  for(var q=0;q<words.length;q+=step){var ow=norm(words[q]);if(ow&&!duel.used.includes(ow)){var ou=duel.used.concat([ow]),om=Object.create(null);ou.forEach(function(x){om[x]=1;});var or=engine.candidates(last(ow),om);shortlist.push({word:ow,nextSyllable:last(ow),replyCount:or.length,replies:or.slice(0,5),mandatory:false,attackDepth:null,mainRoute:false,rareRoute:false});if(shortlist.length>=500)break;}}
+  var words=engine.words,step=Math.max(1,Math.floor(words.length/30));
+  for(var q=0;q<words.length;q+=step){var ow=norm(words[q]);if(ow&&duel.used.indexOf(ow)<0){var ou=duel.used.concat([ow]),om=Object.create(null);ou.forEach(function(x){om[x]=1;});var or=engine.candidates(last(ow),om);shortlist.push({word:ow,nextSyllable:last(ow),replyCount:or.length,replies:or.slice(0,5),mandatory:false,attackDepth:null,mainRoute:false,rareRoute:false});if(shortlist.length>=30)break;}}
  }else{
   rows=engine.analyze(duel.need,duel.used).rows;shortlist=rows.slice(0,Math.min(14,rows.length));
  }
