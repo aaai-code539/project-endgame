@@ -3,6 +3,8 @@
 function norm(s){return String(s||'').trim().replace(/\s+/g,'');}
 function last(w){return w.charAt(w.length-1);}
 function first(w){return w.charAt(0);}
+function initials(s){var out=[s],c=s.charCodeAt(0),n=c-44032;if(n<0||n>11171)return out;var lead=Math.floor(n/588),vowel=Math.floor((n%588)/28),tail=n%28,alt=null;if(s==='름'){out.push('늠','음');return out;}if(lead===5){alt=([ '라','래','로','루','르','뢰' ].indexOf(s)>=0)?2:11;}else if(lead===2&&['녀','뇨','뉴','니'].indexOf(s)>=0){alt=11;}if(alt!==null){var code=44032+alt*588+vowel*28+tail;out.push(String.fromCharCode(code));}return out;}
+function canStart(ending,word){return initials(ending).indexOf(first(word))>=0;}
 function Engine(data){
  this.words=data.words||[]; this.attack=data.attack||{}; this.defense=data.defense||{};
  this.mustAttack=data.mustAttack||{}; this.mainRoutes=data.mainRoutes||{}; this.rareRoutes=data.rareRoutes||{};
@@ -17,7 +19,7 @@ function Engine(data){
  Object.keys(this.rareRoutes).forEach(function(s){(this.rareRoutes[s]||[]).forEach(function(w){var k=s+'|'+w;if(!this.tactical[k])this.tactical[k]={};this.tactical[k].rareRoute=true;},this);},this);
  for(i=0;i<this.turns.length;i++){var t=this.turns[i];(this.turnSet[t.word]||(this.turnSet[t.word]=[])).push(t.returnWord);}
 }
-Engine.prototype.candidates=function(s,used){var a=this.index[norm(s)]||[],out=[];for(var i=0;i<a.length;i++)if(!used[a[i]])out.push(a[i]);return out;};
+Engine.prototype.initials=initials;Engine.prototype.canStart=canStart;Engine.prototype.candidates=function(s,used){var starts=initials(norm(s)),out=[],seen=Object.create(null);for(var k=0;k<starts.length;k++){var a=this.index[starts[k]]||[];for(var i=0;i<a.length;i++)if(!used[a[i]]&&!seen[a[i]]){seen[a[i]]=1;out.push(a[i]);}}return out;};
 Engine.prototype.depthWords=function(group,syllable){var row=group[norm(syllable)];if(!row)return [];var out=[];Object.keys(row.depths||{}).sort(function(a,b){return +a-+b;}).forEach(function(d){(row.depths[d]||[]).forEach(function(w){out.push({word:w,depth:+d});});});return out;};
 Engine.prototype.analyze=function(syllable,usedWords,opts){
  opts=opts||{};var used=Object.create(null);(usedWords||[]).forEach(function(w){used[norm(w)]=1;});
