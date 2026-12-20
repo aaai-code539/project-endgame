@@ -11,7 +11,7 @@ function routeStatus(){
  var chain=el('div','route-chain');
  ws.forEach(function(w,i){if(i){chain.appendChild(el('span','route-arrow','→'));}var chip=el('span','route-word',w);chain.appendChild(chip);if(i&&last(ws[i-1])!==w.charAt(0))bad.push((i+1)+'번째 '+w+'의 첫 음절이 직전 단어 끝 음절 '+last(ws[i-1])+'과 다름');if(seen[w])bad.push('중복 사용: '+w);seen[w]=1;});
  html.appendChild(chain);
- var next=last(ws[ws.length-1]);$('routeNext').textContent=next;$('routeTurn').textContent=(ws.length%2===0?'내 차례':'상대 차례')+' · '+ws.length+'수 기록';
+ var next=last(ws[ws.length-1]);$('routeNext').textContent=next;var firstActor=$('firstActor').value,meTurn=(ws.length%2===0)?firstActor==='me':firstActor!=='me';$('routeTurn').textContent=(meTurn?'내 차례':'상대 차례')+' · '+ws.length+'수 기록';
  $('routeCheck').textContent=bad.length?'연결 확인 필요: '+bad.join(' / '):'연결 정상 · '+ws.length+'개 단어 기록 · 이미 사용한 단어는 탐색에서 제외';
  $('routeCheck').className=bad.length?'notice warning':'notice';
 }
