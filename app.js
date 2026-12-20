@@ -165,14 +165,18 @@ function botMove(){
   var stop=Math.min(pos+10,pool.length);
   for(;pos<stop;pos++){
    w=pool[pos];var after=Object.create(null),k;for(k in used)if(Object.prototype.hasOwnProperty.call(used,k))after[k]=1;after[w]=1;
-   var next=last(w),count=engine.countCandidates(next,after,3000),th=replyThreat(next,after),wd=winDepth[next],ld=lossDepth[next];
-   rows.push({word:w,count:count,th:th,meta:engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{},win:wd===undefined?null:wd,loss:ld===undefined?null:ld});
+   var next=last(w),count=engine.countCandidates(next,after,3000),th=replyThreat(next,after),wd=winDepth[next],ld=lossDepth[next],turnWords=(engine.defense[next]&&engine.defense[next].turns)||[],turnThreats=[];
+   // 상대에게 특정 음절을 넘겼을 때 전략 데이터의 돌림 수순으로 다시 같은 음절을 돌려보낼 수 있는지 확인한다.
+   for(var ti=0;ti<turnWords.length;ti++){var tw=turnWords[ti];if(after[tw]||!engine.wordSet[tw]||!engine.canStart(next,tw))continue;var backs=engine.turnSet[tw]||[];for(var bi=0;bi<backs.length;bi++){if(!after[backs[bi]]&&engine.wordSet[backs[bi]])turnThreats.push(tw+' → '+backs[bi]);}}
+   rows.push({word:w,count:count,th:th,meta:engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{},win:wd===undefined?null:wd,loss:ld===undefined?null:ld,turnThreats:turnThreats,turnTrap:turnThreats.length>0});
   }
   if(pos<pool.length){setTimeout(evaluate,0);return;}
   rows.sort(function(a,b){
    // 상대 차례의 패배 음절을 최우선, 미분류를 그다음, 상대 승리 음절은 마지막에 둔다.
    var ar=a.loss!==null?0:a.win!==null?2:1,br=b.loss!==null?0:b.win!==null?2:1;
    if(ar!==br)return ar-br;
+   // 값표 ↔ 표준값처럼 상대가 특정 음절을 받아 강제 되돌림 루트를 열 수 있으면 그 음절을 넘기는 수를 피한다.
+   if(a.turnTrap!==b.turnTrap)return a.turnTrap?1:-1;
    // 둘 다 상대 승리로 분류됐다면 승리까지 더 오래 걸리는 깊이를 방어적으로 선택한다.
    if(a.win!==null&&b.win!==null&&a.win!==b.win)return b.win-a.win;
    if(a.th.fatal!==b.th.fatal)return a.th.fatal-b.th.fatal;
@@ -188,7 +192,7 @@ function botMove(){
   duel.used.push(best.word);duel.history.push({actor:'bot',word:best.word});duel.need=last(best.word);duel.turn='me';
   var cls=best.loss!==null?'상대 패배 분류 깊이 '+best.loss:best.win!==null?'상대 승리 분류 깊이 '+best.win:'미분류(안전 미확인)';
   $('duelStatus').textContent='봇: '+best.word+' · '+duel.need+' · '+cls;
-  $('duelReason').textContent='끝 음절 '+duel.need+' · '+cls+' · 상대 즉시 막힘 응수 '+best.th.fatal+'개 · 필수 공격 '+best.th.must+'개 · 응수 '+best.count+'개'+(best.count>3000?' 이상':'')+'. 후보 제한 탐색이므로 미분류는 안전 판정이 아니다.';
+  $('duelReason').textContent='끝 음절 '+duel.need+' · '+cls+' · '+(best.turnTrap?'주의: 상대 돌림 루트 '+best.turnThreats.join(', '):'확인된 돌림 함정 없음')+' · 상대 즉시 막힘 응수 '+best.th.fatal+'개 · 필수 공격 '+best.th.must+'개 · 응수 '+best.count+'개'+(best.count>3000?' 이상':'')+'. 후보 제한 탐색이므로 미분류는 안전 판정이 아니다.';
   renderDuel();if(best.count===0)finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 한방 승리입니다.');
  }
  setTimeout(evaluate,0);
