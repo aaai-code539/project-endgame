@@ -99,7 +99,7 @@ function botMove(){
   Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;oppMoves=engine.candidates(item.next,afterBot);
   for(oi=0;oi<oppMoves.length;oi++){
    afterOpp=Object.create(null);Object.keys(afterBot).forEach(function(k){afterOpp[k]=1;});afterOpp[oppMoves[oi]]=1;
-   if(engine.candidates(last(oppMoves[oi]),afterOpp).length===0)fatalReplies.push(oppMoves[oi]);
+   if(engine.candidates(last(oppMoves[oi]),afterOpp).length===0){fatalReplies.push(oppMoves[oi]);break;}
   }
   item.fatalReplies=fatalReplies;
   if(replyCount===0)score+=1000000000000;
@@ -112,7 +112,7 @@ function botMove(){
   if(meta.defenseDepth!=null)score-=Math.max(0,1000-(+meta.defenseDepth)*50);
   if((engine.turnSet[w]||[]).length)score+=100;
   score+=(sampled.length-i)/10000;
-  if(notes.length<8)notes.push(w+': 예상 응수 '+replyCount+'개'+(fatalReplies.length?' / 즉시 패배 유도 응수 '+fatalReplies.length+'개':' / 즉시 패배 유도 응수 없음')+(meta.mandatory?' / 필수 공격':'')+(meta.attackDepth!=null?' / 공격 깊이 '+meta.attackDepth:''));
+  if(notes.length<8)notes.push(w+': 예상 응수 '+replyCount+'개'+(fatalReplies.length?' / 즉시 패배 유도 응수 발견':' / 즉시 패배 유도 응수 없음')+(meta.mandatory?' / 필수 공격':'')+(meta.attackDepth!=null?' / 공격 깊이 '+meta.attackDepth:''));
   if(score>bestScore){bestScore=score;best=item;}
  }
  if(!best){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');return;}
