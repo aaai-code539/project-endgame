@@ -38,7 +38,7 @@ function analyzeRoute(){
 function renderDuel(){
  $('duelPlayer').textContent=duel.player;$('duelBot').textContent=duel.bot;$('duelNeed').textContent=duel.need||'—';
  $('duelLog').innerHTML='';if(!duel.history.length)$('duelLog').appendChild(el('div','empty-board','대전을 시작하면 단어가 여기에 표시됩니다.'));duel.history.forEach(function(x,i){var row=el('div','move-chip '+(x.actor==='bot'?'opponent-chip':'me-chip'));row.appendChild(el('small','',x.actor==='bot'?'BOT':'나'));row.appendChild(el('b','',x.word));$('duelLog').appendChild(row);});
- $('duelWord').disabled=!duel.active||duel.turn!=='me';$('duelSubmit').disabled=!duel.active||duel.turn!=='me';
+ $('duelWord').disabled=duel.active&&duel.turn!=='me';$('duelSubmit').disabled=duel.active&&duel.turn!=='me';
  $('duelWord').placeholder=duel.history.length?'다음 음절 '+duel.need+'으로 시작하는 단어':'첫 단어를 입력하세요';
 }
 function finishDuel(winner,msg){
@@ -54,7 +54,15 @@ function startDuel(){
  else $('duelWord').focus();
 }
 function submitDuelWord(){
- if(!duel.active||duel.turn!=='me')return;
+ if(!engine){$('duelStatus').textContent='사전 로딩을 기다려 주세요.';return;}
+ if(!duel.active){
+  duel.active=true;duel.need='';duel.used=[];duel.history=[];duel.turn=$('duelFirst').value;
+  $('duelReason').textContent='대전이 시작되었습니다. 봇은 사전 후보와 상대 응수 수를 비교해 단어를 선택합니다.';
+  $('duelStatus').textContent='대전 시작 · '+(duel.turn==='me'?'당신':'BOT')+' 선공';
+  if(duel.turn==='bot'){$('duelWord').value='';renderDuel();botMove();return;}
+  renderDuel();
+ }
+ if(duel.turn!=='me')return;
  var w=norm($('duelWord').value);
  if(!w){$('duelStatus').textContent='단어 전체를 입력하세요.';return;}
  if(duel.history.length&&w.charAt(0)!==duel.need){$('duelStatus').textContent='첫 음절이 '+duel.need+'인 단어를 입력해야 합니다.';return;}
@@ -96,6 +104,6 @@ $('routeInput').addEventListener('input',routeStatus);$('routeAdd').onclick=addR
 $('routeUndo').onclick=function(){var ws=wordsFromRoute();ws.pop();$('routeInput').value=ws.join(' ');routeStatus();};
 $('routeClear').onclick=function(){$('routeInput').value='';$('routeWordInput').value='';$('routeBest').textContent='분석 대기 중';$('routeStats').textContent='수 분석을 실행하면 최적 후보와 승리 가능성을 표시합니다.';$('routeResult').textContent='분석 대기 중';routeStatus();};
 Promise.all(['words.txt','attack.json','defense.json','must-attack.json','main-routes.json','rare-routes.json','turns.json','syllables.json','manifest.json'].map(function(f){return fetch('data/'+f).then(function(r){if(!r.ok)throw Error(f);return f.endsWith('.txt')?r.text():r.json();});})).then(function(v){data.words=v[0].split(/\r?\n/).filter(Boolean);data.attack=v[1];data.defense=v[2];data.mustAttack=v[3];data.mainRoutes=v[4];data.rareRoutes=v[5];data.turns=v[6];data.syllables=v[7];data.manifest=v[8];engine=new EndgameEngine(data);$('loadState').textContent='데이터 준비 완료';$('datasetInfo').textContent=data.words.length.toLocaleString()+'개 고유 단어 · 8종 원본 데이터 통합';$('stats').innerHTML='';[['전체 단어',data.words.length],['공격 음절',Object.keys(data.attack).length],['방어 음절',Object.keys(data.defense).length],['필수 공격',Object.keys(data.mustAttack).length],['주요 루트',Object.keys(data.mainRoutes).length],['희귀 루트',Object.keys(data.rareRoutes).length],['돌림 패턴',data.turns.length],['승리 음절',Object.keys(data.syllables['승리'].depths).length],['패배 음절',Object.keys(data.syllables['패배'].depths).length],['순환 음절',Object.keys(data.syllables['순환'].depths).length],['루트 음절',Object.keys(data.syllables['루트'].categories).length]].forEach(function(x){var d=el('div','stat');d.appendChild(el('small','',x[0]));d.appendChild(el('b','',Number(x[1]).toLocaleString()));$('stats').appendChild(d);});routeStatus();}).catch(function(e){$('loadState').textContent='데이터 로딩 실패';$('notice').textContent='데이터 파일 로딩 실패: '+e.message+' · GitHub Pages에서 실행하세요.';});
-$('duelStartBtn').onclick=startDuel;$('duelReset').onclick=resetDuel;$('duelUndo').onclick=undoDuel;$('duelSubmit').onclick=submitDuelWord;$('duelWord').addEventListener('keydown',function(e){if(e.key==='Enter')submitDuelWord();});
+$('duelReset').onclick=resetDuel;$('duelUndo').onclick=undoDuel;$('duelSubmit').onclick=submitDuelWord;$('duelWord').addEventListener('keydown',function(e){if(e.key==='Enter')submitDuelWord();});
 $('exportUsed').onclick=function(){download('used-words.txt',wordsFromRoute().join('\n'),'text/plain');};$('exportData').onclick=function(){download('endgame-dataset-manifest.json',JSON.stringify(data.manifest,null,2));};
 })();
