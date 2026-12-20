@@ -76,14 +76,15 @@ function botMove(){
  var source=[],used=Object.create(null),best=null,bestScore=-1e9,notes=[],i,j,w,next,list,replyCount,meta,score,limit=120,all=[],priority=[],sampled=[],step;
  duel.used.forEach(function(x){used[x]=1;});
  source=duel.need?engine.candidates(duel.need,used):engine.words;
- if(!source.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');$('duelReason').textContent='현재 조건에서 사용할 수 있는 미사용 단어가 없습니다.';return;}
+ if(!source.length&&duel.need){source=(engine.index[duel.need]||[]).filter(function(x){return !used[x];});}
+ if(!source.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');$('duelReason').textContent='현재 음절 '+(duel.need||'(첫 수)')+'의 정확한 첫 음절 사전 검색에서도 미사용 단어가 없습니다. 사전 데이터 '+engine.words.length.toLocaleString()+'개를 확인했습니다.';return;}
  // Scan every legal candidate cheaply first; never let random sampling omit a one-shot or tactical attack.
  for(i=0;i<source.length;i++){
   w=norm(source[i]);if(!w||used[w])continue;
   next=last(w);var usedAfter=Object.create(null);Object.keys(used).forEach(function(k){usedAfter[k]=1;});usedAfter[w]=1;list=engine.candidates(next,usedAfter);replyCount=list.length;
   meta=engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{};
   var row={word:w,next:next,replyCount:replyCount,meta:meta};all.push(row);
-  if(replyCount===0||meta.mandatory||meta.attackDepth!=null)priority.push(row);
+  if(replyCount===0||meta.mandatory||meta.attackDepth!=null||meta.mainRoute||meta.rareRoute)priority.push(row);
  }
  if(!all.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');$('duelReason').textContent='현재 조건에서 사용할 수 있는 미사용 단어가 없습니다.';return;}
  // Add all immediate wins and all attack-data candidates first, then fill remaining slots from the ordinary pool.
