@@ -135,64 +135,84 @@ function submitDuelWord(){
 function botMove(){
  if(!duel.active)return;
  var used=Object.create(null);duel.used.forEach(function(x){used[x]=1;});
- var source=duel.need?engine.candidates(duel.need,used,5000):[];
- var sec=engine.syllables||{},winDepth=Object.create(null),lossDepth=Object.create(null);
- function loadDepth(target,obj){var ds=obj&&obj.depths||{};Object.keys(ds).forEach(function(d){(ds[d]||[]).forEach(function(s){target[s]=+d;});});}
- loadDepth(winDepth,sec['승리']);loadDepth(lossDepth,sec['패배']);
+ var source=duel.need?engine.candidates(duel.need,used,0):[];
  var pool=[],seen=Object.create(null),keys=Object.keys(engine.tactical),i,key,p,w;
- function add(x){if(x&&!used[x]&&engine.wordSet[x]&&!seen[x]&&(!duel.need||engine.canStart(duel.need,x))&&pool.length<650){seen[x]=1;pool.push(x);}}
- // 전술 데이터는 사전 순서와 무관하게 전부 훑되, 후보 배열은 650개로 제한한다.
- for(i=0;i<keys.length&&pool.length<450;i++){key=keys[i];p=key.split('|');if(p.length===2)add(p[1]);}
- // 현재 음절의 사전 후보는 제한된 구간만 사용한다. 첫 수에서 54만 단어를 동기식으로 훑지 않는다.
- if(source.length){
-  var stride=Math.max(1,Math.ceil(source.length/200));
-  for(i=0;i<source.length&&pool.length<650;i+=stride)add(source[i]);
- }else{
-  var all=engine.words,step=Math.max(1,Math.floor(all.length/250));
-  for(i=0;i<all.length&&pool.length<650;i+=step)add(all[i]);
- }
+ function add(x){if(x&&!used[x]&&engine.wordSet[x]&&!seen[x]&&(!duel.need||engine.canStart(duel.need,x))&&pool.length<140){seen[x]=1;pool.push(x);}}
+ // 전술 단어를 먼저 넣고, 현재 음절의 실제 후보도 빠짐없이 포함한다.
+ for(i=0;i<keys.length&&pool.length<100;i++){key=keys[i];p=key.split('|');if(p.length===2)add(p[1]);}
+ for(i=0;i<source.length&&pool.length<140;i++)add(source[i]);
  if(!pool.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');return;}
- $('duelStatus').textContent='BOT 계산 중 · 전술 후보 '+pool.length+'개 분석';renderDuel();
+ $('duelStatus').textContent='BOT 계산 중 · 후보 '+pool.length+'개와 후속 강제 패배 루트 분석';renderDuel();
  var rows=[],pos=0;
+ function copyUsed(src,word){var out=Object.create(null),k;for(k in src)if(Object.prototype.hasOwnProperty.call(src,k))out[k]=1;if(word)out[word]=1;return out;}
+ function movesAt(s,u){
+  var all=engine.candidates(s,u,0),out=[],mark=Object.create(null),j;
+  function put(x){if(x&&!u[x]&&!mark[x]&&engine.wordSet[x]&&engine.canStart(s,x)){mark[x]=1;out.push(x);}}
+  // 작은 음절은 전수 조사한다. 특히 꾼/둑처럼 후보 수가 적은 곳에서 핵심 루트를 누락하지 않는다.
+  if(all.length<=64)return all;
+  var tactical=[];
+  (engine.mustAttack[s]||[]).forEach(function(x){put(x);});
+  (engine.mainRoutes[s]||[]).forEach(function(x){put(x);});
+  (engine.rareRoutes[s]||[]).forEach(function(x){put(x);});
+  var groups=[engine.attack[s],engine.defense[s]];
+  for(var g=0;g<groups.length;g++){var ds=groups[g]&&groups[g].depths||{};Object.keys(ds).sort(function(x,y){return +x-+y;}).forEach(function(d){(ds[d]||[]).forEach(put);});}
+  for(j=0;j<all.length&&out.length<40;j+=Math.max(1,Math.ceil(all.length/24)))put(all[j]);
+  return out.slice(0,48);
+ }
+ function search(s,u,depth,budget,memo){
+  var usedKeys=Object.keys(u).sort(),mk=s+'|'+usedKeys.join(',');
+  if(memo[mk]!==undefined)return memo[mk];
+  if(engine.countCandidates(s,u,1)===0)return {v:-1,complete:true,line:[]};
+  if(depth>=8||budget.n>=budget.max)return {v:0,complete:false,line:[]};
+  budget.n++;
+  var moves=movesAt(s,u);
+  if(!moves.length)return {v:0,complete:false,line:[]};
+  var best=-2,bestLine=[],unknown=false,allLose=true,complete=true;
+  for(var j=0;j<moves.length;j++){
+   var child=search(last(moves[j]),copyUsed(u,moves[j]),depth+1,budget,memo),v=-child.v;
+   if(!child.complete)complete=false;
+   if(v===1){memo[mk]={v:1,complete:child.complete,line:[moves[j]].concat(child.line)};return memo[mk];}
+   if(v===0)unknown=true;
+   if(v!==1)allLose=false;
+   if(v>best){best=v;bestLine=[moves[j]].concat(child.line);}
+  }
+  var result;
+  if(!unknown&&allLose&&complete)result={v:-1,complete:true,line:bestLine};
+  else result={v:unknown?0:best,complete:false,line:bestLine};
+  memo[mk]=result;return result;
+ }
  function replyThreat(s,after){
-  var found=Object.create(null),must=0,main=0,rare=0,attack=0,minAttack=999,fatal=0;
-  function scan(list,kind){if(!list)return;for(var z=0;z<list.length;z++){var r=list[z];if(!r||after[r]||!engine.wordSet[r]||!engine.canStart(s,r)||found[r])continue;found[r]=1;if(kind==='must')must++;else if(kind==='main')main++;else if(kind==='rare')rare++;else attack++;var u=Object.create(null),k;for(k in after)if(Object.prototype.hasOwnProperty.call(after,k))u[k]=1;u[r]=1;if(engine.countCandidates(last(r),u,1)===0)fatal++;}}
+  var found=Object.create(null),must=0,main=0,rare=0,attack=0,fatal=0,minAttack=999;
+  function scan(list,kind){if(!list)return;for(var z=0;z<list.length;z++){var r=list[z];if(!r||after[r]||!engine.wordSet[r]||!engine.canStart(s,r)||found[r])continue;found[r]=1;if(kind==='must')must++;else if(kind==='main')main++;else if(kind==='rare')rare++;else attack++;var u=copyUsed(after,r);if(engine.countCandidates(last(r),u,1)===0)fatal++;}}
   scan(engine.mustAttack[s],'must');scan(engine.mainRoutes[s],'main');scan(engine.rareRoutes[s],'rare');
   var ag=engine.attack[s],ds=ag&&ag.depths||{};Object.keys(ds).forEach(function(d){if(+d<minAttack)minAttack=+d;scan(ds[d],'attack');});
-  return {must:must,main:main,rare:rare,attack:attack,minAttack:minAttack,fatal:fatal};
+  return {must:must,main:main,rare:rare,attack:attack,fatal:fatal,minAttack:minAttack};
  }
  function evaluate(){
-  var stop=Math.min(pos+10,pool.length);
+  var stop=Math.min(pos+4,pool.length);
   for(;pos<stop;pos++){
-   w=pool[pos];var after=Object.create(null),k;for(k in used)if(Object.prototype.hasOwnProperty.call(used,k))after[k]=1;after[w]=1;
-   var next=last(w),count=engine.countCandidates(next,after,3000),th=replyThreat(next,after),wd=winDepth[next],ld=lossDepth[next],turnWords=(engine.defense[next]&&engine.defense[next].turns)||[],turnThreats=[];
-   // 상대에게 특정 음절을 넘겼을 때 전략 데이터의 돌림 수순으로 다시 같은 음절을 돌려보낼 수 있는지 확인한다.
-   for(var ti=0;ti<turnWords.length;ti++){var tw=turnWords[ti];if(after[tw]||!engine.wordSet[tw]||!engine.canStart(next,tw))continue;var backs=engine.turnSet[tw]||[];for(var bi=0;bi<backs.length;bi++){if(!after[backs[bi]]&&engine.wordSet[backs[bi]])turnThreats.push(tw+' → '+backs[bi]);}}
-   rows.push({word:w,count:count,th:th,meta:engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{},win:wd===undefined?null:wd,loss:ld===undefined?null:ld,turnThreats:turnThreats,turnTrap:turnThreats.length>0});
+   w=pool[pos];var after=copyUsed(used,w),next=last(w),budget={n:0,max:260},memo=Object.create(null);
+   // root은 BOT의 수이므로, 다음 차례(상대)의 강제 승패를 반전한다.
+   var opponent=search(next,after,0,budget,memo),rootValue=-opponent.v;
+   var th=replyThreat(next,after),count=engine.countCandidates(next,after,3000);
+   rows.push({word:w,next:next,value:rootValue,complete:opponent.complete,line:opponent.line,nodes:budget.n,th:th,count:count});
   }
   if(pos<pool.length){setTimeout(evaluate,0);return;}
   rows.sort(function(a,b){
-   // 상대 차례의 패배 음절을 최우선, 미분류를 그다음, 상대 승리 음절은 마지막에 둔다.
-   var ar=a.loss!==null?0:a.win!==null?2:1,br=b.loss!==null?0:b.win!==null?2:1;
-   if(ar!==br)return ar-br;
-   // 값표 ↔ 표준값처럼 상대가 특정 음절을 받아 강제 되돌림 루트를 열 수 있으면 그 음절을 넘기는 수를 피한다.
-   if(a.turnTrap!==b.turnTrap)return a.turnTrap?1:-1;
-   // 둘 다 상대 승리로 분류됐다면 승리까지 더 오래 걸리는 깊이를 방어적으로 선택한다.
-   if(a.win!==null&&b.win!==null&&a.win!==b.win)return b.win-a.win;
+   function rank(x){return x.value===1&&x.complete?0:x.value===0?1:x.value===1?2:3;}
+   var ar=rank(a),br=rank(b);if(ar!==br)return ar-br;
    if(a.th.fatal!==b.th.fatal)return a.th.fatal-b.th.fatal;
    if(a.th.must!==b.th.must)return a.th.must-b.th.must;
    if(a.th.minAttack!==b.th.minAttack)return b.th.minAttack-a.th.minAttack;
    if(a.th.attack!==b.th.attack)return a.th.attack-b.th.attack;
-   if(a.th.main!==b.th.main)return a.th.main-b.th.main;
-   if(a.th.rare!==b.th.rare)return a.th.rare-b.th.rare;
    if(a.count!==b.count)return a.count-b.count;
    return a.word.localeCompare(b.word,'ko');
   });
   var best=rows[0];if(!best){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다.');return;}
   duel.used.push(best.word);duel.history.push({actor:'bot',word:best.word});duel.need=last(best.word);duel.turn='me';
-  var cls=best.loss!==null?'상대 패배 분류 깊이 '+best.loss:best.win!==null?'상대 승리 분류 깊이 '+best.win:'미분류(안전 미확인)';
-  $('duelStatus').textContent='봇: '+best.word+' · '+duel.need+' · '+cls;
-  $('duelReason').textContent='끝 음절 '+duel.need+' · '+cls+' · '+(best.turnTrap?'주의: 상대 돌림 루트 '+best.turnThreats.join(', '):'확인된 돌림 함정 없음')+' · 상대 즉시 막힘 응수 '+best.th.fatal+'개 · 필수 공격 '+best.th.must+'개 · 응수 '+best.count+'개'+(best.count>3000?' 이상':'')+'. 후보 제한 탐색이므로 미분류는 안전 판정이 아니다.';
+  var verdict=best.value===1?(best.complete?'강제 승리 수순 확인':'승리 가능성(탐색 미완료)'):best.value===-1?'패배 위험 확인':'승패 미확정';
+  $('duelStatus').textContent='봇: '+best.word+' · '+duel.need+' · '+verdict;
+  $('duelReason').textContent='후속 탐색 '+best.nodes+'개 노드 · '+verdict+(best.line.length?' · 상대 최선 응수 예상: '+best.line.join(' → '):'')+' · 상대 즉시 막힘 응수 '+best.th.fatal+'개 · 필수 공격 '+best.th.must+'개 · 응수 '+best.count+'개'+(best.count>3000?' 이상':'')+'. 작은 음절은 전수 탐색하고, 후보가 많은 음절은 전략 후보 표본만 탐색합니다.';
   renderDuel();if(best.count===0)finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 한방 승리입니다.');
  }
  setTimeout(evaluate,0);
