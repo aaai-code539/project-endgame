@@ -89,20 +89,25 @@ function botMove(){
  var used=Object.create(null);duel.used.forEach(function(x){used[x]=1;});
  var source=duel.need?engine.candidates(duel.need,used,5000):engine.words;
  if(!source.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');return;}
+ var winDepth=Object.create(null),lossDepth=Object.create(null),sec=engine.syllables||{};
+ function loadDepth(target,obj){var depths=obj&&obj.depths||{};Object.keys(depths).forEach(function(d){(depths[d]||[]).forEach(function(s){target[s]=+d;});});}
+ loadDepth(winDepth,sec['승리']);loadDepth(lossDepth,sec['패배']);
  var pool=[],seen=Object.create(null),tacticalKeys=Object.keys(engine.tactical),i,w,key,parts;
  function add(x){if(x&&!used[x]&&engine.wordSet[x]&&!seen[x]&&pool.length<650){seen[x]=1;pool.push(x);}}
- // 현재 음절의 공격·방어 데이터에 포함된 후보를 먼저 넣는다.
- for(i=0;i<tacticalKeys.length&&pool.length<350;i++){
+ // 1순위: 상대에게 패배 음절을 넘기는 후보를 사전 전체 표본보다 먼저 확보한다.
+ for(i=0;i<source.length&&pool.length<500;i++)if(lossDepth[last(source[i])]!==undefined)add(source[i]);
+ // 공격/방어/필수 공격/주요 루트의 전술 단어도 후보에 포함한다.
+ for(i=0;i<tacticalKeys.length&&pool.length<600;i++){
   key=tacticalKeys[i];parts=key.split('|');
   if(parts.length===2&&(!duel.need||engine.canStart(duel.need,parts[1])))add(parts[1]);
  }
  var stride=Math.max(1,Math.ceil(source.length/350));
  for(i=0;i<source.length&&pool.length<650;i+=stride)add(source[i]);
  if(!pool.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');return;}
- $('duelStatus').textContent='BOT 계산 중 · '+pool.length+'개 후보의 상대 공격 루트를 검사합니다.';renderDuel();
+ $('duelStatus').textContent='BOT 계산 중 · 승패 음절 분류와 전술 루트를 대조합니다.';renderDuel();
  var rows=[],pos=0;
  function tacticalReplies(s,afterBot){
-  var found=Object.create(null),must=0,main=0,rare=0,attack=0,minAttack=999,fatal=0,turn=0;
+  var found=Object.create(null),must=0,main=0,rare=0,attack=0,minAttack=999,fatal=0;
   function inspect(list,kind){
    if(!list)return;
    for(var z=0;z<list.length;z++){
@@ -113,26 +118,27 @@ function botMove(){
     if(engine.countCandidates(last(r),u,1)===0)fatal++;
    }
   }
-  inspect(engine.mustAttack[s],'must');
-  inspect(engine.mainRoutes[s],'main');
-  inspect(engine.rareRoutes[s],'rare');
+  inspect(engine.mustAttack[s],'must');inspect(engine.mainRoutes[s],'main');inspect(engine.rareRoutes[s],'rare');
   var ag=engine.attack[s],depths=ag&&ag.depths||{};
-  Object.keys(depths).forEach(function(d){var n=+d;if(n<minAttack)minAttack=n;inspect(depths[d],'attack');});
-  var dg=engine.defense[s];inspect(dg&&dg.turns,'turn');turn=dg&&dg.turns?dg.turns.filter(function(x){return !afterBot[x]&&engine.wordSet[x];}).length:0;
-  return {must:must,main:main,rare:rare,attack:attack,minAttack:minAttack,fatal:fatal,turn:turn};
+  Object.keys(depths).forEach(function(d){if(+d<minAttack)minAttack=+d;inspect(depths[d],'attack');});
+  return {must:must,main:main,rare:rare,attack:attack,minAttack:minAttack,fatal:fatal};
  }
  function evaluateBatch(){
   var end=Math.min(pos+8,pool.length);
   for(;pos<end;pos++){
-   w=pool[pos];
-   var afterBot=Object.create(null);Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;
-   var oppNeed=last(w),replyCount=engine.countCandidates(oppNeed,afterBot,3000),threat=tacticalReplies(oppNeed,afterBot);
+   w=pool[pos];var afterBot=Object.create(null);Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;
+   var next=last(w),replyCount=engine.countCandidates(next,afterBot,3000),threat=tacticalReplies(next,afterBot);
    var meta=engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{};
-   rows.push({word:w,replyCount:replyCount,threat:threat,meta:meta});
+   var win=winDepth[next],loss=lossDepth[next];
+   rows.push({word:w,replyCount:replyCount,threat:threat,meta:meta,winDepth:win===undefined?null:win,lossDepth:loss===undefined?null:loss});
   }
   if(pos<pool.length){setTimeout(evaluateBatch,0);return;}
   rows.sort(function(a,b){
-   // 상대가 즉시 끝낼 수 있는 전술 수와 필수 공격 루트를 최우선으로 회피한다.
+   // 상대 차례에 도착하는 음절의 승패 분류가 모든 단순 응수 개수보다 우선한다.
+   var al=a.lossDepth!==null?0:a.winDepth!==null?2:1,bl=b.lossDepth!==null?0:b.winDepth!==null?2:1;
+   if(al!==bl)return al-bl;
+   if(a.lossDepth!==null&&b.lossDepth!==null&&a.lossDepth!==b.lossDepth)return a.lossDepth-b.lossDepth;
+   if(a.winDepth!==null&&b.winDepth!==null&&a.winDepth!==b.winDepth)return b.winDepth-a.winDepth;
    if(a.threat.fatal!==b.threat.fatal)return a.threat.fatal-b.threat.fatal;
    if(a.threat.must!==b.threat.must)return a.threat.must-b.threat.must;
    if(a.threat.minAttack!==b.threat.minAttack)return b.threat.minAttack-a.threat.minAttack;
@@ -145,16 +151,14 @@ function botMove(){
    if(ad!==bd)return ad-bd;
    var ax=a.meta.defenseDepth==null?-1:+a.meta.defenseDepth,bx=b.meta.defenseDepth==null?-1:+b.meta.defenseDepth;
    if(ax!==bx)return bx-ax;
-   if(!!a.meta.mainRoute!==!!b.meta.mainRoute)return a.meta.mainRoute?-1:1;
    return a.word.localeCompare(b.word,'ko');
   });
   var best=rows[0];if(!best){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다.');return;}
   duel.used.push(best.word);duel.history.push({actor:'bot',word:best.word});duel.need=last(best.word);duel.turn='me';
-  var t=best.threat;
-  $('duelStatus').textContent='봇: '+best.word+' · 다음 음절 '+duel.need+' · 상대 필수 공격 '+t.must+'개';
-  $('duelReason').textContent='선택 '+best.word+' · 상대 즉시 승리 응수 '+t.fatal+'개 · 필수 공격 루트 '+t.must+'개 · 주요 루트 '+t.main+'개 · 공격 데이터 '+t.attack+'개 · 응수 '+best.replyCount+'개(최대 3,000개까지만 정확 집계). 상대의 전술 루트를 먼저 차단하는 휴리스틱이며 전체 게임의 완전탐색 승리 증명은 아님.';
-  renderDuel();
-  if(best.replyCount===0)finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 한방 승리입니다.');
+  var t=best.threat,category=best.lossDepth!==null?'상대 패배 음절(깊이 '+best.lossDepth+')':best.winDepth!==null?'상대 승리 음절(깊이 '+best.winDepth+')':'미분류 음절';
+  $('duelStatus').textContent='봇: '+best.word+' · '+duel.need+' · '+category;
+  $('duelReason').textContent='선택 '+best.word+' · 끝 음절 '+duel.need+' = '+category+' · 상대 즉시 패배 응수 '+t.fatal+'개 · 필수 공격 '+t.must+'개 · 공격 데이터 '+t.attack+'개 · 응수 '+best.replyCount+'개(3,000 초과 시 하한값). 음절 분류를 우선한 전술 휴리스틱이며 전체 게임의 완전탐색 증명은 아님.';
+  renderDuel();if(best.replyCount===0)finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 한방 승리입니다.');
  }
  setTimeout(evaluateBatch,0);
 }
