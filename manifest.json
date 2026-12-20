@@ -1,0 +1,127 @@
+{
+  "project": "PROJECT ENDGAME",
+  "version": "0.2.0",
+  "dataset": "user-supplied Kkeugeul exports",
+  "dictionaryUniqueWords": 548415,
+  "baseDictionaryUniqueWords": 548414,
+  "tacticalSupplementWords": [
+    "틀딱"
+  ],
+  "dictionarySourceLines": 548414,
+  "invalidDictionaryLines": 0,
+  "attackSyllables": 769,
+  "attackWords": 4761,
+  "defenseSyllables": 331,
+  "defenseWords": 2038,
+  "mandatoryAttackSyllables": 769,
+  "mandatoryAttackWords": 769,
+  "mainRouteSyllables": 268,
+  "mainRouteWords": 2775,
+  "rareRouteSyllables": 232,
+  "rareRouteWords": 853,
+  "turnRows": 3072,
+  "syllableSections": {
+    "승리": {
+      "depths": {
+        "1": 254,
+        "3": 180,
+        "5": 104,
+        "7": 131,
+        "9": 54,
+        "11": 38,
+        "13": 7,
+        "15": 1
+      },
+      "categories": {}
+    },
+    "패배": {
+      "depths": {
+        "0": 182,
+        "2": 159,
+        "4": 52,
+        "6": 36,
+        "8": 54,
+        "10": 24,
+        "12": 5,
+        "14": 1
+      },
+      "categories": {}
+    },
+    "순환": {
+      "depths": {
+        "1": 11,
+        "3": 51,
+        "5": 17,
+        "7": 9,
+        "9": 18,
+        "11": 6,
+        "13": 3,
+        "15": 2,
+        "17": 1
+      },
+      "categories": {}
+    },
+    "루트": {
+      "depths": {},
+      "categories": {
+        "주요": 268,
+        "희귀": 232
+      }
+    }
+  },
+  "sourceFiles": {
+    "dictionary": {
+      "file": "끄글_단어 목록_20261221222055.txt",
+      "bytes": 6350608,
+      "lines": 548414,
+      "sha256": "ce4bbf3d95916ec8f383ac39e2ca7939ae4c3ad4e2b95bf2d547c030bc471490"
+    },
+    "attack": {
+      "file": "끄글_공격 단어_20261221222144.txt",
+      "bytes": 83916,
+      "lines": 3568,
+      "sha256": "1204322b85d6dc2526ea9ed9b8b034d7896d23e0dc509843ba42d43e960ee2bd"
+    },
+    "defense": {
+      "file": "끄글_방어 단어_20261221222151.txt",
+      "bytes": 31285,
+      "lines": 1254,
+      "sha256": "5cd4785cb1bf28bfbd394590759cdcb04eabd854c5c581963d031b319acb718d"
+    },
+    "must_attack": {
+      "file": "끄글_필수 공격 단어_20261221222137.txt",
+      "bytes": 11934,
+      "lines": 769,
+      "sha256": "de57387e87f2fc97eb06fbf837499f5f3f9a04622ddc3bf46866103c1fe84d7e"
+    },
+    "main_routes": {
+      "file": "끄글_주요 루트 단어_20261221222159.txt",
+      "bytes": 29920,
+      "lines": 268,
+      "sha256": "301754ab71051442149de46e9e8c63d15b2473630f8bd29e0c511418f984bc06"
+    },
+    "rare_routes": {
+      "file": "끄글_희귀 루트 단어_20261221222207.txt",
+      "bytes": 10239,
+      "lines": 232,
+      "sha256": "caff84cec9265a1e97d729fdd2ddae753b40808fcc02831c8673fbd17c240fa2"
+    },
+    "turns": {
+      "file": "끄글_돌림 단어_20261221222216.txt",
+      "bytes": 58931,
+      "lines": 3072,
+      "sha256": "8206ca554832acadb0c61bc437558cec2b7690b6097644aa2446f08bfd7a752e"
+    },
+    "syllables": {
+      "file": "끄글_음절 목록_20261221222129.txt",
+      "bytes": 7963,
+      "lines": 56,
+      "sha256": "e7a199b49d850fbffa719d9d5273269938412be02bb3754f2983733a4bcc7c8c"
+    }
+  },
+  "notes": [
+    "Depth values and category labels are preserved exactly as supplied; they are not assumed to be proof of a forced win.",
+    "The supplied word list is a user-provided corpus, not independently verified against the live Roblox server dictionary.",
+    "Duplicate words are removed only from the normalized master dictionary; source-specific tactical lists preserve their own entries."
+  ]
+}
