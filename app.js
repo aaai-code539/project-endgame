@@ -32,13 +32,13 @@ function analyzeRoute(){
  for(var i=0;i<ws.length;i++){if(!engine.wordSet[ws[i]]){$('routeCheck').textContent='사전에 없는 단어: '+ws[i];$('routeCheck').className='notice warning';return;}if(i&&!canFollow(ws[i-1],ws[i])){$('routeCheck').textContent=ws[i-1]+' 다음에 '+ws[i]+'는 연결되지 않습니다.';$('routeCheck').className='notice warning';return;}}
  $('routeBest').textContent='계산 중…';$('routeStats').textContent='후보를 제한된 작업 단위로 평가합니다.';$('routeResult').textContent='메인 화면을 유지하며 후보를 계산합니다.';
  var next=last(ws[ws.length-1]),used=Object.create(null);ws.forEach(function(w){used[w]=1;});
- var source=engine.candidates(next,used),pool=[],seen=Object.create(null),max=500,step=Math.max(1,Math.ceil(source.length/max));
+ var source=engine.candidates(next,used,5000),pool=[],seen=Object.create(null),max=500,step=Math.max(1,Math.ceil(source.length/max));
  for(var j=0;j<source.length&&pool.length<max;j+=step){if(!seen[source[j]]){seen[source[j]]=1;pool.push(source[j]);}}
  var rows=[],pos=0;
  function batch(){
   var end=Math.min(pos+12,pool.length);
-  for(;pos<end;pos++){var w=pool[pos],after=Object.create(null);ws.forEach(function(x){after[x]=1;});after[w]=1;var replies=engine.candidates(last(w),after),m=engine.tactical[next+'|'+w]||{};
-   rows.push({word:w,nextSyllable:last(w),replyCount:replies.length,replies:replies.slice(0,8),attackDepth:m.attackDepth==null?null:m.attackDepth,defenseDepth:m.defenseDepth==null?null:m.defenseDepth,mandatory:!!m.mandatory,mainRoute:!!m.mainRoute,rareRoute:!!m.rareRoute,turn:engine.turnSet[w]||[]});
+  for(;pos<end;pos++){var w=pool[pos],after=Object.create(null);ws.forEach(function(x){after[x]=1;});after[w]=1;var replies=engine.candidates(last(w),after,8),replyCount=engine.countCandidates(last(w),after,3000),m=engine.tactical[next+'|'+w]||{};
+   rows.push({word:w,nextSyllable:last(w),replyCount:replyCount,replies:replies.slice(0,8),attackDepth:m.attackDepth==null?null:m.attackDepth,defenseDepth:m.defenseDepth==null?null:m.defenseDepth,mandatory:!!m.mandatory,mainRoute:!!m.mainRoute,rareRoute:!!m.rareRoute,turn:engine.turnSet[w]||[]});
   }
   if(pos<pool.length){setTimeout(batch,0);return;}
   rows.sort(function(a,b){if((a.replyCount===0)!==(b.replyCount===0))return a.replyCount===0?-1:1;if(a.mandatory!==b.mandatory)return a.mandatory?-1:1;if(a.attackDepth!=null&&b.attackDepth!=null&&a.attackDepth!==b.attackDepth)return a.attackDepth-b.attackDepth;if(a.replyCount!==b.replyCount)return a.replyCount-b.replyCount;return a.word.localeCompare(b.word,'ko');});
@@ -102,9 +102,9 @@ function botMove(){
   var end=Math.min(pos+8,pool.length);
   for(;pos<end;pos++){
    w=pool[pos];var afterBot=Object.create(null);Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;
-   var replies=engine.candidates(last(w),afterBot),meta=engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{},fatal=0,replyLimit=Math.min(replies.length,12);
-   for(var j=0;j<replyLimit;j++){var afterOpp=Object.create(null);Object.keys(afterBot).forEach(function(k){afterOpp[k]=1;});afterOpp[replies[j]]=1;if(engine.candidates(last(replies[j]),afterOpp).length===0){fatal++;}}
-   rows.push({word:w,replyCount:replies.length,fatal:fatal,meta:meta});
+   var replyCount=engine.countCandidates(last(w),afterBot,3000),replies=engine.candidates(last(w),afterBot,12),meta=engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{},fatal=0,replyLimit=replies.length;
+   for(var j=0;j<replyLimit;j++){var afterOpp=Object.create(null);Object.keys(afterBot).forEach(function(k){afterOpp[k]=1;});afterOpp[replies[j]]=1;if(engine.countCandidates(last(replies[j]),afterOpp,1)===0){fatal++;}}
+   rows.push({word:w,replyCount:replyCount,fatal:fatal,meta:meta});
   }
   if(pos<pool.length){setTimeout(evaluateBatch,0);return;}
   rows.sort(function(a,b){
