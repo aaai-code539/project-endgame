@@ -33,7 +33,7 @@ function analyzeRoute(){
  var next=last(ws[ws.length-1]),a=engine.analyze(next,ws),r=a.rows[0];$('notice').textContent='진행 기록 '+ws.length+'수 · 다음 음절 '+next+' · 사용 단어 '+ws.length+'개 제외';showRows(a);
  if(r){$('routeBest').textContent=r.word;$('routeStats').textContent='응수 '+r.replyCount+'개 · 다음 음절 '+r.nextSyllable+(r.replyCount===0?' · 사전상 즉시 막을 수 있는 수':' · 후보 우선순위 기준 최상위 수');}
  else{$('routeBest').textContent='후보 없음';$('routeStats').textContent='현재 음절에서 사용할 수 있는 단어가 없습니다.';}
- var sol=engine.solve(next,ws,{maxNodes:30000,maxDepth:80});
+ var sol=engine.solve(next,ws,{maxNodes:5000,maxDepth:50});
  $('routeResult').textContent='수순 평가: '+(sol.outcome==='WIN'?'현재 차례 승리 가능':sol.outcome==='LOSS'?'현재 차례 패배 위치':'승패 미확정')+' · '+sol.nodes.toLocaleString()+'개 상태 · '+sol.elapsedMs+'ms'+(sol.exact?' · 완전 탐색':' · 탐색 한도 내 결과');
 }
 function renderDuel(){
@@ -73,7 +73,7 @@ function submitDuelWord(){
 }
 function botMove(){
  if(!duel.active)return;
- var source=[],used=Object.create(null),best=null,bestScore=-1e9,notes=[],i,j,w,next,list,replyCount,meta,score,limit=120,all=[],priority=[],sampled=[],step;
+ var source=[],used=Object.create(null),best=null,bestScore=-1e9,notes=[],i,j,w,next,list,replyCount,meta,score,limit=50,scanLimit=700,all=[],priority=[],sampled=[],step,scanStep;
  duel.used.forEach(function(x){used[x]=1;});
  source=duel.need?engine.candidates(duel.need,used):engine.words;
  if(!source.length&&duel.need){source=(engine.index[duel.need]||[]).filter(function(x){return !used[x];});}
@@ -97,7 +97,7 @@ function botMove(){
   // Look one full opponent turn ahead: reject moves that allow an immediate one-shot reply.
   var afterBot=Object.create(null),fatalReplies=[],oppMoves=null,oi,afterOpp;
   Object.keys(used).forEach(function(k){afterBot[k]=1;});afterBot[w]=1;oppMoves=engine.candidates(item.next,afterBot);
-  for(oi=0;oi<oppMoves.length;oi++){
+  for(oi=0;oi<oppMoves.length&&oi<30;oi++){
    afterOpp=Object.create(null);Object.keys(afterBot).forEach(function(k){afterOpp[k]=1;});afterOpp[oppMoves[oi]]=1;
    if(engine.candidates(last(oppMoves[oi]),afterOpp).length===0){fatalReplies.push(oppMoves[oi]);break;}
   }
