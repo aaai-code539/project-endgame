@@ -3,7 +3,7 @@
 function norm(s){return String(s||'').trim().replace(/\s+/g,'');}
 function last(w){return w.charAt(w.length-1);}
 function first(w){return w.charAt(0);}
-function initials(s){var out=[s],c=s.charCodeAt(0),n=c-44032;if(n<0||n>11171)return out;var lead=Math.floor(n/588),vowel=Math.floor((n%588)/28),tail=n%28,alt=null;if(s==='름'){out.push('늠','음');return out;}if(lead===5){alt=([0,1,8,13,18,12].indexOf(vowel)>=0)?2:11;}else if(lead===2&&[6,8,13,20].indexOf(vowel)>=0){alt=11;}if(alt!==null){var code=44032+alt*588+vowel*28+tail;out.push(String.fromCharCode(code));}return out;}
+function initials(s){var out=[s],c=s.charCodeAt(0),n=c-44032;if(n<0||n>11171)return out;var lead=Math.floor(n/588),vowel=Math.floor((n%588)/28),tail=n%28,alt=null;if(s==='름'){out.push('늠','음');return out;}if(lead===5){alt=([0,1,8,13,18,11].indexOf(vowel)>=0)?2:11;}else if(lead===2&&[6,12,17,20].indexOf(vowel)>=0){alt=11;}if(alt!==null){var code=44032+alt*588+vowel*28+tail;out.push(String.fromCharCode(code));}return out;}
 function canStart(ending,word){return initials(ending).indexOf(first(word))>=0;}
 function Engine(data){
  this.words=data.words||[]; this.attack=data.attack||{}; this.defense=data.defense||{};
