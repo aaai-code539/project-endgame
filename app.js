@@ -1,9 +1,9 @@
 (function(){'use strict';
 var engine=null,data={},duel={active:false,need:'',used:[],turn:'me',history:[],player:0,bot:0},$=function(x){return document.getElementById(x);};
-function norm(s){return String(s||'').trim().replace(/\\s+/g,'');}
+function norm(s){return String(s||'').trim().replace(/\s+/g,'');}
 function last(w){return w.charAt(w.length-1);}
 function el(tag,cls,txt){var n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
-function wordsFromRoute(){return $('routeInput').value.trim().split(/[\\s,，、>→-]+/).map(norm).filter(Boolean);}
+function wordsFromRoute(){return $('routeInput').value.trim().split(/[\s,，、>→-]+/).map(norm).filter(Boolean);}
 function parseUsed(){return wordsFromRoute();}
 function routeStatus(){
  var ws=wordsFromRoute(),bad=[],seen=Object.create(null),board=$('routePreview');board.innerHTML='';
@@ -72,30 +72,34 @@ function submitDuelWord(){
 }
 function botMove(){
  if(!duel.active)return;
- var rows=[],shortlist=[],notes=[],best=null,bestScore=-1e9;
- if(!duel.need){
-  var words=engine.words,step=Math.max(1,Math.floor(words.length/30));
-  for(var q=0;q<words.length;q+=step){var ow=norm(words[q]);if(ow&&duel.used.indexOf(ow)<0){var ou=duel.used.concat([ow]),om=Object.create(null);ou.forEach(function(x){om[x]=1;});var or=engine.candidates(last(ow),om);shortlist.push({word:ow,nextSyllable:last(ow),replyCount:or.length,replies:or.slice(0,5),mandatory:false,attackDepth:null,mainRoute:false,rareRoute:false});if(shortlist.length>=30)break;}}
- }else{
-  rows=engine.analyze(duel.need,duel.used).rows;shortlist=rows.slice(0,Math.min(14,rows.length));
+ var source=[],used=Object.create(null),best=null,bestScore=-1e9,notes=[],i,w,next,list,replyCount,meta,score,limit=120;
+ duel.used.forEach(function(x){used[x]=1;});
+ source=duel.need?(engine.index[duel.need]||[]):engine.words;
+ if(!source.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');$('duelReason').textContent='현재 조건에서 사용할 수 있는 미사용 단어가 없습니다.';return;}
+ var sampled=[],step=Math.max(1,Math.floor(source.length/limit));
+ for(i=0;i<source.length;i+=step){w=norm(source[i]);if(w&&!used[w])sampled.push(w);if(sampled.length>=limit)break;}
+ if(!sampled.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');return;}
+ for(i=0;i<sampled.length;i++){
+  w=sampled[i];next=last(w);list=engine.index[next]||[];replyCount=list.length;
+  for(var j=0;j<duel.used.length;j++){if(duel.used[j].charAt(0)===next)replyCount--;}
+  if(replyCount<0)replyCount=0;
+  meta=engine.tactical[(duel.need||w.charAt(0))+'|'+w]||{};score=0;
+  if(replyCount===0)score+=100000;score-=replyCount*8;
+  if(meta.mandatory)score+=500;if(meta.attackDepth!=null)score+=Math.max(0,300-meta.attackDepth*15);
+  if(meta.defenseDepth!=null)score-=Math.max(0,100-meta.defenseDepth*5);
+  if(meta.mainRoute)score+=120;if(meta.rareRoute)score+=70;if((engine.turnSet[w]||[]).length)score+=40;
+  score+=(sampled.length-i)/1000;
+  notes.push(w+': 예상 응수 '+replyCount+'개'+(meta.mandatory?' / 필수 공격':'')+(meta.mainRoute?' / 주요 루트':''));
+  if(score>bestScore){bestScore=score;best={word:w,replyCount:replyCount,meta:meta};}
  }
- if(!shortlist.length){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');$('duelReason').textContent='현재 조건에서 사용할 수 있는 미사용 단어가 없습니다.';return;}
- for(var i=0;i<shortlist.length;i++){
-  var r=shortlist[i],nextUsed=duel.used.concat([r.word]),sol=engine.solve(r.nextSyllable,nextUsed,{maxNodes:500,maxDepth:32});
-  var score=0;
-  if(sol.outcome==='LOSS'&&sol.exact)score+=100000;else if(sol.outcome==='LOSS')score+=500;else if(sol.outcome==='WIN'&&sol.exact)score-=100000;
-  score-=r.replyCount*4;if(r.mandatory)score+=35;if(r.attackDepth!==null)score+=Math.max(0,20-r.attackDepth);
-  if(r.mainRoute)score+=12;if(r.rareRoute)score+=6;if(r.replyCount===0)score+=200;
-  notes.push(r.word+': 응수 '+r.replyCount+'개 / '+sol.outcome+(sol.exact?'(확정)':'(제한 탐색)'));
-  if(score>bestScore){bestScore=score;best={row:r,solve:sol};}
- }
- if(!best)best={row:shortlist[0],solve:{outcome:'UNKNOWN',exact:false}};
- var chosen=best.row.word;duel.used.push(chosen);duel.history.push({actor:'bot',word:chosen});duel.need=last(chosen);duel.turn='me';
- $('duelStatus').textContent='봇: '+chosen+' · 다음 단어는 '+duel.need+'으로 시작해야 합니다.';
- $('duelReason').textContent='봇은 후보 '+shortlist.length+'개를 비교했습니다. '+(best.solve.outcome==='LOSS'?'선택한 수 뒤 상대의 필승 경로가 탐색상 발견되지 않았습니다.':best.solve.outcome==='WIN'?'선택한 수 뒤 상대에게 유리한 완전 탐색 결과가 있습니다.':'완전한 승패 판정은 나지 않아 응수 수와 전략 점수로 선택했습니다.')+' 비교 예시: '+notes.slice(0,5).join(' · ');
+ if(!best){finishDuel('me','봇이 이어갈 단어를 찾지 못했습니다. 당신의 승리입니다.');return;}
+ w=best.word;duel.used.push(w);duel.history.push({actor:'bot',word:w});duel.need=last(w);duel.turn='me';
+ $('duelStatus').textContent='봇: '+w+' · 다음 단어는 '+duel.need+'으로 시작해야 합니다.';
+ $('duelReason').textContent='봇은 '+sampled.length+'개 후보를 제한 평가했습니다. '+(best.replyCount===0?'이 단어 뒤 미사용 응수가 없어 즉시 승리하는 수입니다.':'예상 응수 '+best.replyCount+'개를 남기는 후보 중 전략 메타데이터와 응수 수를 비교했습니다.')+' 비교 예시: '+notes.slice(0,5).join(' · ');
  renderDuel();
- var used=Object.create(null);duel.used.forEach(function(x){used[x]=1;});
- if(!engine.candidates(duel.need,used).length){finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 승리입니다.');$('duelReason').textContent='현재 음절 '+duel.need+'으로 시작하는 미사용 단어가 없어 대전이 종료되었습니다.';return;}
+ var nextMoves=engine.index[duel.need]||[],hasReply=false;
+ for(i=0;i<nextMoves.length;i++){if(!used[nextMoves[i]]&&duel.used.indexOf(nextMoves[i])<0){hasReply=true;break;}}
+ if(!hasReply){finishDuel('bot','당신이 이어갈 단어가 없습니다. 봇의 승리입니다.');$('duelReason').textContent='현재 음절 '+duel.need+'으로 시작하는 미사용 단어가 없어 대전이 종료되었습니다.';return;}
  $('duelWord').focus();
 }
 function undoDuel(){if(!duel.history.length)return;var removed=duel.history.pop();duel.used=duel.history.map(function(x){return x.word;});duel.active=true;duel.turn=removed.actor==='bot'?'bot':'me';duel.need=duel.history.length?last(duel.history[duel.history.length-1].word):'';$('duelStatus').textContent=(duel.turn==='bot'?'봇 차례입니다.':'당신 차례입니다.')+' 마지막 단어를 취소했습니다.';$('duelReason').textContent='마지막 수를 되돌렸습니다.';renderDuel();if(duel.turn==='bot')botMove();}
