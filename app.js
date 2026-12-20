@@ -30,23 +30,71 @@ function analyzeRoute(){
  if(!engine){$('routeCheck').textContent='데이터 로딩을 기다려 주세요.';return;}
  var ws=wordsFromRoute();if(!ws.length){$('routeCheck').textContent='진행 단어를 먼저 입력하세요.';return;}
  for(var i=0;i<ws.length;i++){if(!engine.wordSet[ws[i]]){$('routeCheck').textContent='사전에 없는 단어: '+ws[i];$('routeCheck').className='notice warning';return;}if(i&&!canFollow(ws[i-1],ws[i])){$('routeCheck').textContent=ws[i-1]+' 다음에 '+ws[i]+'는 연결되지 않습니다.';$('routeCheck').className='notice warning';return;}}
- $('routeBest').textContent='계산 중…';$('routeStats').textContent='후보를 제한된 작업 단위로 평가합니다.';$('routeResult').textContent='메인 화면을 유지하며 후보를 계산합니다.';
+ $('routeBest').textContent='계산 중…';$('routeStats').textContent='상대의 전략 응수와 다음 수순을 역방향으로 계산합니다.';$('routeResult').textContent='수순 탐색 중 · 승패가 확인되지 않은 가지는 미확정으로 남깁니다.';
  var next=last(ws[ws.length-1]),used=Object.create(null);ws.forEach(function(w){used[w]=1;});
- var source=engine.candidates(next,used,5000),pool=[],seen=Object.create(null),max=500,step=Math.max(1,Math.ceil(source.length/max));
- for(var j=0;j<source.length&&pool.length<max;j+=step){if(!seen[source[j]]){seen[source[j]]=1;pool.push(source[j]);}}
- var rows=[],pos=0;
- function batch(){
-  var end=Math.min(pos+12,pool.length);
-  for(;pos<end;pos++){var w=pool[pos],after=Object.create(null);ws.forEach(function(x){after[x]=1;});after[w]=1;var replies=engine.candidates(last(w),after,8),replyCount=engine.countCandidates(last(w),after,3000),m=engine.tactical[next+'|'+w]||{};
-   rows.push({word:w,nextSyllable:last(w),replyCount:replyCount,replies:replies.slice(0,8),attackDepth:m.attackDepth==null?null:m.attackDepth,defenseDepth:m.defenseDepth==null?null:m.defenseDepth,mandatory:!!m.mandatory,mainRoute:!!m.mainRoute,rareRoute:!!m.rareRoute,turn:engine.turnSet[w]||[]});
-  }
-  if(pos<pool.length){setTimeout(batch,0);return;}
-  rows.sort(function(a,b){if((a.replyCount===0)!==(b.replyCount===0))return a.replyCount===0?-1:1;if(a.mandatory!==b.mandatory)return a.mandatory?-1:1;if(a.attackDepth!=null&&b.attackDepth!=null&&a.attackDepth!==b.attackDepth)return a.attackDepth-b.attackDepth;if(a.replyCount!==b.replyCount)return a.replyCount-b.replyCount;return a.word.localeCompare(b.word,'ko');});
-  showRows({candidateCount:source.length,rows:rows});
-  var r=rows[0];if(r){$('routeBest').textContent=r.word;$('routeStats').textContent='응수 '+r.replyCount+'개 · 다음 음절 '+r.nextSyllable+' · '+(pool.length<source.length?'표본 ':'')+pool.length+'개 평가';}
-  else{$('routeBest').textContent='후보 없음';$('routeStats').textContent='현재 음절에서 사용할 수 있는 단어가 없습니다.';}
-  $('routeResult').textContent='수순 평가: '+(r&&r.replyCount===0?'즉시 막을 수 있는 후보 발견':'휴리스틱 평가 완료')+' · '+pool.length+'/'+source.length+'개 평가 · 완전탐색 승리 판정은 실행하지 않음';
+ var status=engine.syllables||{},winSet=Object.create(null),lossSet=Object.create(null);
+ function loadSet(src,dst){var ds=src&&src.depths||{};Object.keys(ds).forEach(function(d){(ds[d]||[]).forEach(function(s){dst[s]=+d;});});}
+ loadSet(status['승리'],winSet);loadSet(status['패배'],lossSet);
+ function copyUsed(src,word){var out=Object.create(null),k;for(k in src)if(Object.prototype.hasOwnProperty.call(src,k))out[k]=1;if(word)out[word]=1;return out;}
+ function strategicMoves(s,prev,u,limit){
+  var out=[],seen=Object.create(null);
+  function add(w){if(!w||u[w]||seen[w]||!engine.wordSet[w]||!engine.canStart(s,w)||out.length>=limit)return;seen[w]=1;out.push(w);}
+  // 반복/되돌림 데이터는 일반 후보보다 먼저 반영한다.
+  (engine.turnSet[prev]||[]).forEach(add);
+  (engine.mustAttack[s]||[]).forEach(add);
+  var groups=[engine.attack[s],engine.defense[s]],g,ds,d;
+  for(g=0;g<groups.length;g++){ds=groups[g]&&groups[g].depths||{};Object.keys(ds).sort(function(x,y){return +x-+y;}).forEach(function(x){(ds[x]||[]).forEach(add);});}
+  (engine.mainRoutes[s]||[]).forEach(add);(engine.rareRoutes[s]||[]).forEach(add);
+  // 전략 데이터가 비어 있는 음절은 사전 후보 일부만 탐색한다. 이 가지는 완전탐색으로 간주하지 않는다.
+  if(out.length<Math.min(8,limit)){var fallback=engine.candidates(s,u,0);for(var j=0;j<fallback.length&&out.length<Math.min(8,limit);j++)add(fallback[j]);}
+  return out;
  }
+ var rootMoves=strategicMoves(next,ws[ws.length-1],used,300),allRoot=engine.candidates(next,used,5000),rootSeen=Object.create(null);
+ rootMoves.forEach(function(w){rootSeen[w]=1;});
+ // 전략 데이터 밖의 수를 완전히 누락하지 않도록 사전 후보도 제한 표본으로 포함한다.
+ var stride=Math.max(1,Math.ceil(allRoot.length/100));
+ for(var ri=0;ri<allRoot.length&&rootMoves.length<300;ri+=stride){var rw=allRoot[ri];if(!rootSeen[rw]){rootSeen[rw]=1;rootMoves.push(rw);}}
+ var rows=[],pos=0,totalNodes=0;
+ function solvePosition(s,prev,u,depth,budget,memo){
+  var keys=Object.keys(u).sort(),key=s+'|'+prev+'|'+keys.join(',');
+  if(memo[key]!==undefined)return memo[key];
+  if(lossSet[s]!==undefined)return {v:-1,line:[],proof:'패배 음절 분류',complete:true};
+  if(winSet[s]!==undefined)return {v:1,line:[],proof:'승리 음절 분류',complete:true};
+  if(engine.countCandidates(s,u,1)===0)return {v:-1,line:[],proof:'합법 응수 없음',complete:true};
+  if(depth>=8||budget.n>=budget.max)return {v:0,line:[],proof:'탐색 한도',complete:false};
+  budget.n++;
+  var moves=strategicMoves(s,prev,u,18);
+  if(!moves.length)return {v:0,line:[],proof:'전략 후보 없음',complete:false};
+  var best=null,unknown=false,allWin=true;
+  for(var mi=0;mi<moves.length;mi++){
+   var m=moves[mi],child=solvePosition(last(m),m,copyUsed(u,m),depth+1,budget,memo),v=-child.v;
+   if(v===1){best={v:1,line:[m].concat(child.line),proof:child.complete?'상대 강제 패배 경로':'승리 가능 경로(미완전)',complete:child.complete};break;}
+   if(v!==-1)unknown=true;
+   if(v!==1)allWin=false;
+   if(!best||v>best.v)best={v:v,line:[m].concat(child.line),proof:child.proof,complete:child.complete};
+  }
+  if(best&&best.v===1)memo[key]=best;
+  else if(!unknown&&allWin)memo[key]={v:-1,line:best?best.line:[],proof:'검토한 모든 전략 응수에서 패배',complete:false};
+  else memo[key]=best||{v:0,line:[],proof:'미확정',complete:false};
+  return memo[key];
+ }
+ function batch(){
+  var stop=Math.min(pos+3,rootMoves.length);
+  for(;pos<stop;pos++){
+   var w=rootMoves[pos],after=copyUsed(used,w),budget={n:0,max:420},memo=Object.create(null);
+   var result=solvePosition(last(w),w,after,1,budget,memo);totalNodes+=budget.n;
+   var m=engine.tactical[next+'|'+w]||{},replies=engine.candidates(last(w),after,8);
+   rows.push({word:w,nextSyllable:last(w),replyCount:engine.countCandidates(last(w),after,3000),replies:replies,attackDepth:m.attackDepth==null?null:m.attackDepth,defenseDepth:m.defenseDepth==null?null:m.defenseDepth,mandatory:!!m.mandatory,mainRoute:!!m.mainRoute,rareRoute:!!m.rareRoute,turn:engine.turnSet[w]||[],outcome:result.v===1?'승리 경로':result.v===-1?'패배 경로':'미확정',line:result.line,proof:result.proof,nodes:budget.n,exact:result.complete});
+  }
+  if(pos<rootMoves.length){setTimeout(batch,0);return;}
+  rows.sort(function(a,b){var rank={'승리 경로':0,'미확정':1,'패배 경로':2};if(rank[a.outcome]!==rank[b.outcome])return rank[a.outcome]-rank[b.outcome];if(a.line.length!==b.line.length)return a.line.length-b.line.length;if(a.replyCount!==b.replyCount)return a.replyCount-b.replyCount;return a.word.localeCompare(b.word,'ko');});
+  showRows({candidateCount:allRoot.length,rows:rows});
+  var r=rows[0],wins=rows.filter(function(x){return x.outcome==='승리 경로'&&x.exact;}).length,losses=rows.filter(function(x){return x.outcome==='패배 경로';}).length;
+  if(r){$('routeBest').textContent=r.word;$('routeStats').textContent=r.outcome+' · 예상 수순 '+([r.word].concat(r.line).join(' → '))+' · '+r.nodes+'개 노드';}
+  else{$('routeBest').textContent='후보 없음';$('routeStats').textContent='현재 음절에서 사용할 수 있는 단어가 없습니다.';}
+  $('routeResult').textContent='전략 후보 '+rootMoves.length+'개 / 사전 후보 최대 5,000개 중 표본 포함 · 확정 승리 '+wins+'개 · 패배 경로 '+losses+'개 · 총 '+totalNodes+'개 노드. 미확정은 안전하다는 뜻이 아닙니다.';
+ }
+ if(!rootMoves.length){$('routeBest').textContent='후보 없음';$('routeStats').textContent='현재 음절에서 사용할 수 있는 단어가 없습니다.';return;}
  setTimeout(batch,0);
 }
 function renderDuel(){
