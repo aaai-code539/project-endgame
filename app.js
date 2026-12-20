@@ -173,7 +173,7 @@ function botMove(){
    if(!child.complete)complete=false;
    if(v===1){memo[mk]={v:1,complete:child.complete,line:[moves[j]].concat(child.line)};return memo[mk];}
    if(v===0)unknown=true;
-   if(v!==1)allLose=false;
+   if(v!==-1)allLose=false;
    if(v>best){best=v;bestLine=[moves[j]].concat(child.line);}
   }
   var result;
