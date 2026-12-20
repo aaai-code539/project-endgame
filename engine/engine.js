@@ -40,7 +40,7 @@ Engine.prototype.analyze=function(syllable,usedWords,opts){
   if(a.rareRoute!==b.rareRoute)return a.rareRoute?-1:1;
   return a.word.localeCompare(b.word,'ko');
  });
- return {syllable:norm(syllable),candidateCount:candidates.length,evaluatedCount:rows.length,sampled:step>1,rows:rows,usedCount:Object.keys(used).length};
+ return {syllable:norm(syllable),candidateCount:candidates.length,evaluatedCount:rows.length,sampled:false,rows:rows,usedCount:Object.keys(used).length};
 };
 // Bounded exact search for the current finite position. Returns W/L only if the search fully resolves it.
 Engine.prototype.solve=function(start,usedWords,limits){
